@@ -80,7 +80,6 @@ func (rb *ringBuffer) GetAll() ([]float64, []float64, []float64, []float64, []st
 type Collector interface {
 	Start(interval time.Duration)
 	GetStats() StatsResponse
-	GetLatest() (cpu, mem, recv, sent float64, t string)
 }
 
 // baseCollector 基础采集器
@@ -108,18 +107,6 @@ func (b *baseCollector) GetStats() StatsResponse {
 		Sent: sent,
 		Time: time,
 	}
-}
-
-func (b *baseCollector) GetLatest() (cpu, mem, recv, sent float64, t string) {
-	b.rb.mu.RLock()
-	defer b.rb.mu.RUnlock()
-
-	if b.rb.count == 0 {
-		return 0, 0, 0, 0, ""
-	}
-
-	idx := (b.rb.idx - 1 + b.rb.maxLen) % b.rb.maxLen
-	return b.rb.cpu[idx], b.rb.mem[idx], b.rb.recv[idx], b.rb.sent[idx], b.rb.time[idx]
 }
 
 func (b *baseCollector) push(cpu, mem, recv, sent float64, t string) {

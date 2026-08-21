@@ -34,6 +34,29 @@ const HTMLTemplate = `<!DOCTYPE html>
         @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
         .refresh-info { text-align: right; font-size: 12px; color: #999; margin-top: 10px; }
         .empty-state { text-align: center; padding: 40px; color: #aaa; }
+        .custom-field {
+            margin-top: 20px;
+            padding: 16px 20px;
+            background: #fff8e1;
+            border-radius: 8px;
+            border-left: 4px solid #ffa000;
+            font-size: 14px;
+            color: #555;
+        }
+        .custom-field strong {
+            color: #333;
+        }
+        .custom-field .field-item {
+            display: inline-block;
+            margin-right: 24px;
+        }
+        .custom-field .field-item .key {
+            color: #888;
+        }
+        .custom-field .field-item .val {
+            color: #e67e22;
+            font-weight: 600;
+        }
     </style>
 </head>
 <body>
@@ -82,6 +105,14 @@ const HTMLTemplate = `<!DOCTYPE html>
             </table>
             <div class="refresh-info">🔄 每 2 秒自动更新 &nbsp;|&nbsp; 共 <span id="rowCount">0</span> 条记录</div>
         </div>
+
+        <!-- 显示自定义字段 -->
+        <div class="custom-field" id="customFieldDisplay">
+            <strong>📌 自定义字段（扩展示例）</strong>
+            <span class="field-item"><span class="key">custom_field_1:</span> <span class="val" id="cf1">--</span></span>
+            <span class="field-item"><span class="key">custom_field_2:</span> <span class="val" id="cf2">--</span></span>
+            <span class="field-item"><span class="key">custom_field_3:</span> <span class="val" id="cf3">--</span></span>
+        </div>
     </div>
 
     <script>
@@ -95,18 +126,28 @@ const HTMLTemplate = `<!DOCTYPE html>
             return (kbps / 1024).toFixed(2);
         }
 
-        async function fetchLatest() {
-            try {
-                const resp = await fetch('/api/latest');
-                const data = await resp.json();
-                document.getElementById('latestCPU').textContent = data.cpu.toFixed(1) + '%';
-                document.getElementById('latestMEM').textContent = data.mem.toFixed(1) + '%';
-                document.getElementById('latestRecv').textContent = data.recv.toFixed(1);
-                document.getElementById('latestSent').textContent = data.sent.toFixed(1);
-                document.getElementById('latestTime').textContent = '⏱️ ' + formatTime(data.time);
-            } catch (e) {
-                console.error('获取最新数据失败:', e);
+        // 直接从 /api/stats 获取最新一条数据显示在卡片上
+        function updateCardsFromStats(data) {
+            if (!data.time || data.time.length === 0) {
+                document.getElementById('latestCPU').textContent = '--';
+                document.getElementById('latestMEM').textContent = '--';
+                document.getElementById('latestRecv').textContent = '--';
+                document.getElementById('latestSent').textContent = '--';
+                document.getElementById('latestTime').textContent = '等待数据...';
+                return;
             }
+
+            const lastIdx = data.time.length - 1;
+            document.getElementById('latestCPU').textContent = data.cpu[lastIdx].toFixed(1) + '%';
+            document.getElementById('latestMEM').textContent = data.mem[lastIdx].toFixed(1) + '%';
+            document.getElementById('latestRecv').textContent = data.recv[lastIdx].toFixed(1);
+            document.getElementById('latestSent').textContent = data.sent[lastIdx].toFixed(1);
+            document.getElementById('latestTime').textContent = '⏱️ ' + formatTime(data.time[lastIdx]);
+
+            // 更新自定义字段
+            document.getElementById('cf1').textContent = data.custom_field_1 ?? '--';
+            document.getElementById('cf2').textContent = data.custom_field_2 ?? '--';
+            document.getElementById('cf3').textContent = data.custom_field_3 ?? '--';
         }
 
         async function fetchHistory() {
@@ -115,7 +156,10 @@ const HTMLTemplate = `<!DOCTYPE html>
                 const data = await resp.json();
                 const tbody = document.getElementById('tableBody');
                 const rowCount = document.getElementById('rowCount');
-                
+
+                // 更新卡片（从最新数据取）
+                updateCardsFromStats(data);
+
                 if (!data.time || data.time.length === 0) {
                     tbody.innerHTML = '<tr><td colspan="5" class="empty-state">暂无数据</td></tr>';
                     rowCount.textContent = '0';
@@ -123,6 +167,7 @@ const HTMLTemplate = `<!DOCTYPE html>
                 }
 
                 let html = '';
+                // 从最新到最旧显示（倒序）
                 for (let i = data.time.length - 1; i >= 0; i--) {
                     const recvMbps = formatKBpsToMbps(data.recv[i]);
                     const sentMbps = formatKBpsToMbps(data.sent[i]);
@@ -138,17 +183,13 @@ const HTMLTemplate = `<!DOCTYPE html>
                 tbody.innerHTML = html;
                 rowCount.textContent = data.time.length;
             } catch (e) {
-                console.error('获取历史数据失败:', e);
+                console.error('获取数据失败:', e);
             }
         }
 
-        function refreshAll() {
-            fetchLatest();
-            fetchHistory();
-        }
-
-        refreshAll();
-        setInterval(refreshAll, 2000);
+        // 只调用一个接口
+        fetchHistory();
+        setInterval(fetchHistory, 2000);
     </script>
 </body>
 </html>`
